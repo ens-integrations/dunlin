@@ -8,6 +8,8 @@ import Navigation from '../Navigation';
 
 const VALID_INPUT_REGEX = /(0x[a-fA-F0-9]{40}$|.*\.eth$)/;
 const ENS_REGEX = /^.*\.eth$/;
+// ENSv2-ready Universal Resolver. The address bundled with viem < 2.35.0 only supports ENSv1.
+const ENS_UNIVERSAL_RESOLVER = '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe';
 
 const WhichWallet = ({ setActiveStep, processingAccess, onAccessControlConditionsSelected, setError }) => {
   const [walletAddresses, setWalletAddresses] = useState([{ value: '', error: '' }]);
@@ -46,7 +48,13 @@ const WhichWallet = ({ setActiveStep, processingAccess, onAccessControlCondition
 
     for (let i = 0; i < walletAddresses.length; i++) {
       if (ENS_REGEX.test(walletAddresses[i].value)) {
-        const resolvedAddress = await client.getEnsAddress({ name: walletAddresses[i].value });
+        // This Universal Resolver reverts for names without a resolver, so treat errors as not resolved
+        const resolvedAddress = await client
+          .getEnsAddress({
+            name: walletAddresses[i].value,
+            universalResolverAddress: ENS_UNIVERSAL_RESOLVER,
+          })
+          .catch(() => null);
         if (!resolvedAddress) {
           const data = [...walletAddresses];
           data[i].error = 'Could not resolve ENS address';
@@ -55,6 +63,8 @@ const WhichWallet = ({ setActiveStep, processingAccess, onAccessControlCondition
             title: 'Could not resolve ENS address',
             details: 'Try another wallet address',
           });
+          setProcessing(false);
+          return result;
         }
         result.addresses.push(resolvedAddress);
       } else {
